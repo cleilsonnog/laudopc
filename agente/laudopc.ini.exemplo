@@ -8,5 +8,5 @@ endereco=Rua Exemplo, 123 - Centro
 rodape=Garantia de 90 dias nos serviços.\nOrçamento válido por 7 dias.
 
 [painel]
-url=https://laudopc.com.br
+url=https://laudopc-app.vercel.app
 chave=LPC-XXXXX-XXXXX-XXXXX-XXXXX

@@ -32,7 +32,7 @@ public sealed class Loja
     public bool IniHasStore;   // o laudopc.ini tem [loja]; sem ela, os dados da loja vêm do painel
 
     // Endereço do painel quando o laudopc.ini não diz outro.
-    public const string DefaultPanelUrl = "https://laudopc.com.br";
+    public const string DefaultPanelUrl = "https://laudopc-app.vercel.app"; // trocar quando o domínio laudopc.com.br existir
 
     public static Loja Load(string dir)
     {
