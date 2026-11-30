@@ -16,7 +16,8 @@
     "db:studio": "drizzle-kit studio",
     "db:local": "node scripts/db-local.mjs",
     "db:seed": "tsx scripts/seed.ts",
-    "laudo:exemplo": "tsx scripts/enviar-exemplo.ts"
+    "laudo:exemplo": "tsx scripts/enviar-exemplo.ts",
+    "vercel-build": "drizzle-kit migrate && tsx scripts/seed.ts && next build"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
