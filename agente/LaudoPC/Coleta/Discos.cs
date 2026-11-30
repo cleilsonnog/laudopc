@@ -180,7 +180,7 @@ public static class Discos
         public long Raw;
     }
 
-    static void ReadLetters(ManagementObject drive, DiscoBruto d, Registro log)
+    internal static void ReadLetters(ManagementObject drive, DiscoBruto d, Registro log)
     {
         try
         {
@@ -198,11 +198,11 @@ public static class Discos
         catch (Exception ex) { log.Error($"partições do disco {d.Index}", ex); }
     }
 
-    static string CleanModel(string model)
+    internal static string CleanModel(string model)
     {
         var m = Fmt.Clean(model);
         if (m == null) return null;
-        m = Regex.Replace(m, @"\s+(ATA|SCSI) Device$", "", RegexOptions.IgnoreCase);
+        m = Regex.Replace(m, @"\s+(ATA|SCSI|USB) Device$", "", RegexOptions.IgnoreCase);
         // "NVMe BC901 NVMe SK hynix 512GB" → "BC901 NVMe SK hynix": o prefixo repete o barramento
         // e a capacidade já aparece ao lado do modelo.
         var semPrefixo = Regex.Replace(m, @"^NVMe\s+", "", RegexOptions.IgnoreCase);

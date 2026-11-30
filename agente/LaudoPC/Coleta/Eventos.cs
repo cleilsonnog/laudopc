@@ -58,8 +58,17 @@ public static class Eventos
         }
 
         // Disco: 7 setor defeituoso, 11 erro de controladora, 51 erro de paginação, 153 operação repetida.
+        // Só dos discos internos: pendrive e HD externo (o próprio pendrive do programa, inclusive) geram esses
+        // eventos ao serem tirados ou com mau contato, e não são problema do computador.
+        var internas = InternalDiskIndexes(log);
         foreach (var ev in Read($"*[System[Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153) and {When}]]", log))
         {
+            var m = Regex.Match(ev.FirstProp ?? "", @"Harddisk(\d+)", RegexOptions.IgnoreCase);
+            if (m.Success && internas != null && !internas.Contains(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)))
+            {
+                log.Log($"Evento disk {ev.Id} ignorado (disco {m.Groups[1].Value} não é interno): {ev.When:dd/MM HH:mm}");
+                continue;
+            }
             switch (ev.Id)
             {
                 case 7: e.DiskBadBlocks++; break;
@@ -86,6 +95,25 @@ public static class Eventos
         e.BlueScreens.Sort((a, b) => b.When.CompareTo(a.When));
         log.Log($"Eventos: telas azuis={e.BlueScreens.Count} inesperados={e.UnexpectedShutdowns} disco7={e.DiskBadBlocks} disco51={e.DiskPagingErrors} disco11={e.DiskControllerErrors} repetidas={e.DiskRetries} ntfs={e.NtfsErrors} whea={e.WheaFatal}/{e.WheaCorrected}");
         return e;
+    }
+
+    // Números (HarddiskN = PhysicalDriveN) dos discos internos ligados agora. Null se o WMI não responder:
+    // aí todos os eventos contam (melhor um alerta a mais do que esconder um disco com defeito).
+    static HashSet<int> InternalDiskIndexes(Registro log)
+    {
+        var all = Wmi.Query(Wmi.Cimv2, "SELECT Index, InterfaceType, MediaType, PNPDeviceID FROM Win32_DiskDrive", log);
+        if (all.Count == 0) return null;
+        var set = new HashSet<int>();
+        foreach (var o in all)
+        {
+            var iface = Wmi.Str(o, "InterfaceType") ?? "";
+            var media = Wmi.Str(o, "MediaType") ?? "";
+            var pnp = Wmi.Str(o, "PNPDeviceID") ?? "";
+            bool external = iface.Equals("USB", StringComparison.OrdinalIgnoreCase) || pnp.StartsWith("USBSTOR", StringComparison.OrdinalIgnoreCase)
+                            || media.IndexOf("Removable", StringComparison.OrdinalIgnoreCase) >= 0 || media.IndexOf("External", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!external && Wmi.Int(o, "Index") is int i) set.Add(i);
+        }
+        return set;
     }
 
     internal sealed class Ev

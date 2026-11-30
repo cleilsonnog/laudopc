@@ -39,6 +39,23 @@ static class Program
                 "\r\n\r\n" + log, new UTF8Encoding(false));
             return;
         }
+        if (Array.IndexOf(args, "--teste-externo") >= 0)
+        {
+            // Teste do disco externo: lê o primeiro disco USB (fora o do programa) e grava externo.txt.
+            var log = new Coleta.Registro();
+            var disks = Coleta.DiscoExterno.List(log, baseDir);
+            string text = "nenhum disco USB";
+            if (disks.Count > 0)
+            {
+                var f = new DiscoExternoForm(disks[0], 1, log);
+                Application.Run(f);
+                var c = f.Result;
+                text = c == null ? "sem resultado" : $"{c.Id} {c.Title}\r\n{c.Status}: {c.Summary}\r\n" +
+                       string.Join("\r\n", c.Details.ConvertAll(d => d.Label + ": " + d.Value)) + "\r\nRecomendação: " + c.Recommendation;
+            }
+            File.WriteAllText(Path.Combine(baseDir, "externo.txt"), text + "\r\n\r\n" + log, new UTF8Encoding(false));
+            return;
+        }
         var form = new MainForm(Loja.Load(baseDir), baseDir, version);
         int auto = Array.IndexOf(args, "--auto");
         if (auto >= 0) form.AutoCustomer = auto + 1 < args.Length ? args[auto + 1] : "Teste automático";

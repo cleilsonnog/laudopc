@@ -32,10 +32,11 @@ public sealed class MainForm : Form
 
     TextBox txtName, txtPhone, txtOs, txtTech, txtComplaint;
     ListView list;
-    Button btnSkip, btnGenerate, btnOpen, btnFolder, btnSend, btnQr, btnKeyboard;
+    Button btnSkip, btnGenerate, btnOpen, btnFolder, btnSend, btnQr, btnManual;
+    readonly ContextMenuStrip manualMenu = new();
+    readonly List<Check> externoChecks = new(); // discos externos testados (pode ser mais de um)
     Check tecladoCheck;          // teste manual do teclado (opcional)
     ListViewItem tecladoRow;
-    Button btnVideo3D;
     Check video3DCheck;          // teste 3D manual da placa de vídeo (opcional)
     ListViewItem video3DRow;
     Label lblStatus, lblTitle;
@@ -265,14 +266,14 @@ public sealed class MainForm : Form
             Padding = new Padding(10, 0, 0, 0),
         });
         bar.Controls.Add(btnSkip);
-        btnKeyboard = MakeButton("Testar teclado");
-        btnKeyboard.Dock = DockStyle.Right;
-        btnKeyboard.Click += (_, _) => TestKeyboard();
-        bar.Controls.Add(btnKeyboard);
-        btnVideo3D = MakeButton("Teste 3D do vídeo");
-        btnVideo3D.Dock = DockStyle.Right;
-        btnVideo3D.Click += (_, _) => TestVideo3D();
-        bar.Controls.Add(btnVideo3D);
+        // Testes que precisam do técnico: num botão só, para a barra não lotar.
+        btnManual = MakeButton("Testes manuais ▾");
+        btnManual.Dock = DockStyle.Right;
+        manualMenu.Items.Add("Teclado (tecla por tecla)", null, (_, _) => TestKeyboard());
+        manualMenu.Items.Add("Teste 3D da placa de vídeo", null, (_, _) => TestVideo3D());
+        manualMenu.Items.Add("Disco externo (USB)...", null, (_, _) => TestExternalDisk());
+        btnManual.Click += (_, _) => manualMenu.Show(btnManual, new Point(0, btnManual.Height));
+        bar.Controls.Add(btnManual);
 
         box.Controls.Add(list);
         box.Controls.Add(bar);
@@ -660,7 +661,44 @@ public sealed class MainForm : Form
         var all = checks.ToList();
         if (tecladoCheck != null) all.Add(tecladoCheck);
         if (video3DCheck != null) all.Add(video3DCheck);
+        all.AddRange(externoChecks);
         return all;
+    }
+
+    // HD externo ou HD de outro computador num case/adaptador USB. O pendrive do LaudoPC não aparece.
+    void TestExternalDisk()
+    {
+        List<DiscoBruto> disks;
+        Cursor = Cursors.WaitCursor;
+        try { disks = DiscoExterno.List(log, baseDir); }
+        finally { Cursor = Cursors.Default; }
+        if (disks.Count == 0)
+        {
+            MessageBox.Show(this, "Nenhum disco USB encontrado.\n\nConecte o HD externo (ou o HD no case/adaptador USB), espere o Windows reconhecer e tente de novo. O pendrive do LaudoPC não entra na lista.",
+                "LaudoPC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var pick = new ContextMenuStrip();
+        foreach (var d in disks)
+        {
+            var disk = d;
+            var letters = d.Letters.Count > 0 ? "  (" + string.Join(", ", d.Letters) + ")" : "";
+            pick.Items.Add(d.Describe() + letters, null, (_, _) => RunExternalDisk(disk));
+        }
+        pick.Show(btnManual, new Point(0, btnManual.Height));
+    }
+
+    void RunExternalDisk(DiscoBruto disk)
+    {
+        using var form = new DiscoExternoForm(disk, externoChecks.Count + 1, log);
+        if (form.ShowDialog(this) != DialogResult.OK || form.Result == null) return;
+        var check = form.Result;
+        externoChecks.Add(check);
+        log.Log($"Disco externo: {check.Status} · {check.Summary}");
+        var row = new ListViewItem(new[] { "Disco externo (USB)", "", "" }) { UseItemStyleForSubItems = false };
+        list.Items.Add(row);
+        ShowResult(row, new Resultado { Checks = { check } });
+        if (analysisDone) orcamento.Sugerir(AllChecks());
     }
 
     void TestKeyboard()
@@ -675,7 +713,6 @@ public sealed class MainForm : Form
             list.Items.Add(tecladoRow);
         }
         ShowResult(tecladoRow, new Resultado { Checks = { tecladoCheck } });
-        btnKeyboard.Text = "Testar teclado de novo";
         if (analysisDone) orcamento.Sugerir(AllChecks()); // não apaga o que o técnico já mexeu
     }
 
@@ -695,7 +732,6 @@ public sealed class MainForm : Form
             list.Items.Add(video3DRow);
         }
         ShowResult(video3DRow, new Resultado { Checks = { video3DCheck } });
-        btnVideo3D.Text = "Teste 3D de novo";
         if (analysisDone) orcamento.Sugerir(AllChecks());
     }
 

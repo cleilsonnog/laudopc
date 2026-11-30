@@ -21,6 +21,7 @@ public sealed class Video3DForm : Form
     readonly Button btnStop, btnNoArtifacts, btnArtifacts, btnClose;
     readonly CancellationTokenSource cts = new();
     Thread worker;
+    volatile bool running;
     Video3DBruto raw;
     bool closeWhenDone;
 
@@ -66,7 +67,7 @@ public sealed class Video3DForm : Form
         FormClosing += (_, e) =>
         {
             // A placa precisa largar a janela antes de ela fechar: cancela e fecha quando o teste terminar.
-            if (worker != null && worker.IsAlive) { e.Cancel = true; closeWhenDone = true; cts.Cancel(); }
+            if (running) { e.Cancel = true; closeWhenDone = true; cts.Cancel(); }
         };
     }
 
@@ -79,10 +80,12 @@ public sealed class Video3DForm : Form
     {
         var handle = surface.Handle;
         int w = surface.ClientSize.Width, h = surface.ClientSize.Height;
+        running = true;
         worker = new Thread(() =>
         {
             raw = Video3D.Run(handle, w, h, TestSeconds, cts.Token, (s, fps, temp) => BeginInvoke(new Action(() =>
                 lblStatus.Text = $"Desenhando em 3D: {TestSeconds - s} s restantes · {fps} quadros por segundo" + (temp.HasValue ? $" · {temp} °C" : ""))), log);
+            running = false;
             BeginInvoke(new Action(Done));
         }) { IsBackground = true, Name = "Teste 3D" };
         worker.Start();

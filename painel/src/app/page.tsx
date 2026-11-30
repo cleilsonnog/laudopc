@@ -263,7 +263,7 @@ export default function Home() {
           <Feature
             className="md:col-span-3"
             title="Mapa do disco"
-            text="Leitura de trechos espalhados do começo ao fim do disco, com um mapa colorido dos trechos lentos ou com erro."
+            text="Leitura de trechos espalhados do começo ao fim do disco, com um mapa colorido dos trechos lentos ou com erro. Testa também HD externo ou de outro computador ligado por USB."
           >
             <DiskMapVisual />
           </Feature>

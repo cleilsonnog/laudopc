@@ -455,6 +455,43 @@ public static class Regras
         return check;
     }
 
+    // ---------- Disco externo (USB, teste manual) ----------
+
+    // Mesmo mapa do disco interno, com recomendação voltada para os arquivos: o disco é do cliente
+    // (HD externo ou HD de outro computador num case USB), não peça deste computador.
+    public static Check DiscoExterno(MapaBruto m, int number)
+    {
+        var d = m.Disk;
+        var check = MapaDisco(m, 1, 1);
+        var kind = d.Media == DiskMedia.SSD ? "SSD" : d.Media == DiskMedia.HD ? "HD" : "Disco";
+        check.Id = $"externo-{number}";
+        check.Title = $"Disco externo (USB) · {kind}" + (d.SizeBytes > 0 ? " " + Fmt.Capacity(d.SizeBytes) : "");
+        check.Details.InsertRange(0, new[]
+        {
+            new Detail("Modelo", d.Model ?? "Não informado"),
+            new Detail("Partições", d.Letters.Count > 0 ? string.Join(", ", d.Letters) : "Nenhuma letra no Windows"),
+            new Detail("Saúde segundo o Windows", d.WindowsHealth switch
+            {
+                "Healthy" => "Saudável",
+                "Warning" => "Alerta",
+                "Unhealthy" => "Defeituoso",
+                _ => "Não informada (o adaptador USB não deixa ler o SMART)",
+            }),
+        });
+        check.Sugestoes.Clear(); // o técnico decide o serviço (cópia, recuperação, troca)
+
+        if (d.WindowsHealth == "Unhealthy" && check.Status != CheckStatus.NAO_TESTADO)
+        {
+            check.Status = CheckStatus.CRITICO;
+            check.Summary = "O Windows marca este disco como defeituoso. " + check.Summary;
+        }
+        if (check.Status == CheckStatus.CRITICO)
+            check.Recommendation = "Copiar os arquivos deste disco para outro o quanto antes: ele tem trechos que não leem e pode parar de vez.";
+        else if (check.Status == CheckStatus.ATENCAO)
+            check.Recommendation = "Manter os arquivos deste disco também em outro lugar: há trechos lentos, que costumam virar defeito.";
+        return check;
+    }
+
     // ---------- Teclado (teste manual) ----------
 
     // tested: teclas que responderam; missing: as que não; defect: o técnico confirmou defeito
