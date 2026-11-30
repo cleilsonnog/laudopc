@@ -1,0 +1,12 @@
+; Copie para laudopc.ini, ao lado do LaudoPC.exe. Salve em UTF-8.
+; Opcional: logo.png ou logo.jpg na mesma pasta aparece no laudo.
+[loja]
+nome=Info Center Assistência
+cidade=Campinas - SP
+whatsapp=19999999999
+endereco=Rua Exemplo, 123 - Centro
+rodape=Garantia de 90 dias nos serviços.\nOrçamento válido por 7 dias.
+
+[painel]
+url=https://laudopc.com.br
+chave=LPC-XXXXX-XXXXX-XXXXX-XXXXX

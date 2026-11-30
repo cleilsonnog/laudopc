@@ -1,0 +1,7 @@
+agente/**/bin/
+agente/**/obj/
+agente/dist/
+.serena/
+
+# Notas de trabalho locais (com o Claude). Não vão para o repositório público.
+CLAUDE.md
