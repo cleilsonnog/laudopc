@@ -41,6 +41,53 @@ if (args.Length >= 1 && args[0] == "--ini")
     return;
 }
 
+// Teste da memória: dotnet run -- --memoria (mede a velocidade desta máquina e confere as regras)
+if (args.Length >= 1 && args[0] == "--memoria")
+{
+    void Check(bool ok, string what) { Console.WriteLine((ok ? "ok    " : "FALHOU ") + what); if (!ok) Environment.ExitCode = 1; }
+    PenteBruto P(int gb, int? rated, int? configured, string slot = null) => new()
+    {
+        CapacityBytes = (long)gb << 30, RatedMhz = rated, ConfiguredMhz = configured, SpeedMhz = configured ?? rated, Type = "DDR4", Slot = slot,
+    };
+    MemoriaBruta M(VelocidadeMemoria bw, params PenteBruto[] ps)
+    {
+        var m = new MemoriaBruta { Slots = 2, VisibleMb = ps.Sum(p => p.CapacityBytes) / (1024 * 1024), FreeMb = 4000, Bandwidth = bw };
+        m.Modules.AddRange(ps);
+        return m;
+    }
+    var good = new VelocidadeMemoria { CopyMBps = 18000, Threads = 4, BlockMb = 256, Seconds = 2.5 };
+    var win11 = "Windows 11 Pro 24H2 (64 bits)";
+
+    // Medição real nesta máquina.
+    var real = MemoriaVelocidade.Measure(8000, default, 2.5);
+    Console.WriteLine($"       medido aqui: {real.CopyMBps:0} MB/s de cópia, {real.Threads} threads, {real.BlockMb} MB, {real.Seconds:0.00} s, erro={real.Error ?? "-"}");
+    Check(real.Error == null && real.CopyMBps > 500, "mede a velocidade (mais de 0,5 GB/s)");
+    Check(MemoriaVelocidade.Measure(200, default).Error != null, "não mede com pouca memória livre");
+    var cts = new System.Threading.CancellationTokenSource();
+    cts.Cancel();
+    Check(MemoriaVelocidade.Measure(8000, cts.Token).Error != null, "para quando a etapa é pulada");
+
+    var ok2 = Regras.Memoria(M(good, P(8, 3200, 3200, "A"), P(8, 3200, 3200, "B")), win11, "DESKTOP");
+    Check(ok2.Status == CheckStatus.OK && ok2.Details.Any(d => d.Label == "Velocidade medida" && d.Value.StartsWith("18,0 GB/s")), "2×8 GB a 3200: em ordem, mostra GB/s");
+    var xmp = Regras.Memoria(M(good, P(8, 3200, 2133), P(8, 3200, 2133)), win11, "DESKTOP");
+    Check(xmp.Status == CheckStatus.ATENCAO && xmp.Recommendation.Contains("XMP") && xmp.Summary.Contains("2133"), "desktop abaixo da velocidade: atenção + XMP");
+    var note = Regras.Memoria(M(good, P(8, 3200, 2666), P(8, 3200, 2666)), win11, "NOTEBOOK");
+    Check(note.Status == CheckStatus.OK && note.Details.Any(d => d.Value.Contains("suportam 3200")), "notebook abaixo da velocidade: só detalhe");
+    var half = Regras.Memoria(M(good, P(8, 3200, 1600), P(8, 3200, 1600)), win11, "DESKTOP");
+    Check(half.Status == CheckStatus.OK, "placa que informa metade (1600 de 3200) não vira alarme");
+    var mixed = Regras.Memoria(M(good, P(8, 3200, 2666), P(4, 2666, 2666)), win11, "DESKTOP");
+    Check(mixed.Details.Any(d => d.Label == "Pentes iguais") && mixed.Recommendation != null, "pentes diferentes: aponta e recomenda");
+    var slowBw = Regras.Memoria(M(new VelocidadeMemoria { CopyMBps = 4000, Threads = 4 }, P(8, 3200, 3200), P(8, 3200, 3200)), win11, "DESKTOP");
+    Check(slowBw.Status == CheckStatus.ATENCAO && slowBw.Summary.Contains("teste de velocidade"), "medição muito abaixo do teórico: atenção");
+    var win7 = Regras.Memoria(M(good, P(8, 1600, null), P(8, 1600, null)), "Windows 7 Ultimate SP1 (64 bits)", "DESKTOP");
+    Check(win7.Status == CheckStatus.OK && win7.Details.Any(d => d.Label == "Velocidade dos pentes"), "Windows 7 sem velocidade em uso: só mostra a dos pentes");
+    var noBw = Regras.Memoria(M(new VelocidadeMemoria { Error = "medição interrompida" }, P(8, 3200, 3200)), win11, "DESKTOP");
+    Check(noBw.Details.Any(d => d.Value.StartsWith("Não medida")) && noBw.Status == CheckStatus.OK, "sem medição: avisa no detalhe, sem alarme");
+    var little = Regras.Memoria(M(good, P(4, 3200, 2133)), win11, "DESKTOP");
+    Check(little.Status == CheckStatus.ATENCAO && little.Recommendation.Contains("pente"), "pouca memória continua sendo a recomendação principal");
+    return;
+}
+
 // Teste da regra do teste 3D com leituras simuladas: dotnet run -- --video3d
 if (args.Length >= 1 && args[0] == "--video3d")
 {
@@ -177,7 +224,8 @@ var tabela = new List<Servico>
     var mem = new MemoriaBruta
     {
         Slots = 2, VisibleMb = 3956, FreeMb = 420,
-        Modules = { new PenteBruto { CapacityBytes = 4L << 30, SpeedMhz = 3200, Type = "DDR4", Manufacturer = "Samsung", PartNumber = "M471A5244CB0-CWE", Slot = "DIMM A" } },
+        Bandwidth = new VelocidadeMemoria { CopyMBps = 9100, Threads = 8, BlockMb = 64, Seconds = 2.5 },
+        Modules = { new PenteBruto { CapacityBytes = 4L << 30, SpeedMhz = 3200, RatedMhz = 3200, ConfiguredMhz = 3200, Type = "DDR4", Manufacturer = "Samsung", PartNumber = "M471A5244CB0-CWE", Slot = "DIMM A" } },
     };
     var laudo = new Laudo
     {
@@ -187,7 +235,7 @@ var tabela = new List<Servico>
         {
             Regras.Disco(hd, 1, 1),
             Regras.Espaco(new List<VolumeBruto> { new() { Letter = "C:", Label = "Windows", TotalBytes = 999_000_000_000, FreeBytes = 31_000_000_000, IsSystem = true } }),
-            Regras.Memoria(mem, computer.Os),
+            Regras.Memoria(mem, computer.Os, computer.Kind),
             Regras.Bateria(new BateriaBruta { Present = true, Name = "DELL 1VX1H", Chemistry = "Íon de lítio", DesignMwh = 42000, FullMwh = 25620, Cycles = 412, ChargePercent = 87, OnAc = true }, computer.Kind),
             Regras.Eventos(ev),
         },
@@ -223,10 +271,11 @@ var tabela = new List<Servico>
     var mem = new MemoriaBruta
     {
         Slots = 2, VisibleMb = 15800, FreeMb = 9800,
+        Bandwidth = new VelocidadeMemoria { CopyMBps = 14500, Threads = 8, BlockMb = 512, Seconds = 2.5 },
         Modules =
         {
-            new PenteBruto { CapacityBytes = 8L << 30, SpeedMhz = 3200, Type = "DDR4", Manufacturer = "Kingston", PartNumber = "KF432C16BB/8", Slot = "DIMM_A2" },
-            new PenteBruto { CapacityBytes = 8L << 30, SpeedMhz = 3200, Type = "DDR4", Manufacturer = "Kingston", PartNumber = "KF432C16BB/8", Slot = "DIMM_B2" },
+            new PenteBruto { CapacityBytes = 8L << 30, SpeedMhz = 2133, RatedMhz = 3200, ConfiguredMhz = 2133, Type = "DDR4", Manufacturer = "Kingston", PartNumber = "KF432C16BB/8", Slot = "DIMM_A2" },
+            new PenteBruto { CapacityBytes = 8L << 30, SpeedMhz = 2133, RatedMhz = 3200, ConfiguredMhz = 2133, Type = "DDR4", Manufacturer = "Kingston", PartNumber = "KF432C16BB/8", Slot = "DIMM_B2" },
         },
     };
     var laudo = new Laudo
@@ -242,7 +291,7 @@ var tabela = new List<Servico>
                 new() { Letter = "C:", TotalBytes = 499_000_000_000, FreeBytes = 280_000_000_000, IsSystem = true },
                 new() { Letter = "D:", Label = "Dados", TotalBytes = 1_000_000_000_000, FreeBytes = 610_000_000_000 },
             }),
-            Regras.Memoria(mem, computer.Os),
+            Regras.Memoria(mem, computer.Os, computer.Kind),
             Regras.Eventos(new EventosBrutos { Days = 30, UnexpectedShutdowns = 1, LastUnexpected = new DateTime(2026, 11, 3, 8, 0, 0) }),
         },
     };

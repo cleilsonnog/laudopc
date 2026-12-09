@@ -71,8 +71,20 @@ public sealed class Etapa
         },
         new Etapa
         {
-            Id = "memoria", Title = "Memória RAM", TimeoutSec = 30,
-            Run = ctx => One(Regras.Memoria(Memoria.Collect(ctx.Log), ctx.Computer?.Os)),
+            Id = "memoria", Title = "Memória RAM", TimeoutSec = 40,
+            Run = ctx =>
+            {
+                var m = Memoria.Collect(ctx.Log);
+                ctx.Progress?.Invoke("Medindo a velocidade da memória...");
+                m.Bandwidth = MemoriaVelocidade.Measure(m.FreeMb, ctx.Cancel);
+                var bw = m.Bandwidth;
+                // Eficiência = cópia × 2 / teórico. Fica no registro para calibrar o limite de "Atenção" em Regras.
+                ctx.Log.Log(bw.Error != null
+                    ? $"Velocidade da memória não medida: {bw.Error}"
+                    : $"Velocidade da memória: {bw.CopyMBps:0} MB/s de cópia, {bw.Threads} threads, {bw.BlockMb} MB, {bw.Seconds:0.0} s; " +
+                      $"teórico={MemoriaVelocidade.TheoreticalMBps(m):0} MB/s, eficiência={MemoriaVelocidade.Efficiency(m):0.00}");
+                return One(Regras.Memoria(m, ctx.Computer?.Os, ctx.Computer?.Kind));
+            },
             Fallback = (_, why) => Check.NotTested("memoria", "Memória RAM", why),
         },
         new Etapa

@@ -42,12 +42,17 @@ public static class Memoria
         {
             var cap = Wmi.Long(o, "Capacity") ?? 0;
             if (cap <= 0) continue;
-            int? speed = Wmi.Int(o, "ConfiguredClockSpeed");
-            if (!(speed > 0)) speed = Wmi.Int(o, "Speed");
+            // Speed = máxima do pente; ConfiguredClockSpeed = em uso (só Windows 10+; no 7/8 a propriedade não existe).
+            int? rated = Wmi.Int(o, "Speed"), configured = Wmi.Int(o, "ConfiguredClockSpeed");
+            if (!(rated > 0)) rated = null;
+            if (!(configured > 0)) configured = null;
+            log.Log($"Pente {Wmi.Str(o, "DeviceLocator")}: {cap / (1024 * 1024)} MB, máxima={rated} em uso={configured}");
             m.Modules.Add(new PenteBruto
             {
                 CapacityBytes = cap,
-                SpeedMhz = speed > 0 ? speed : null,
+                SpeedMhz = configured ?? rated,
+                RatedMhz = rated,
+                ConfiguredMhz = configured,
                 Type = TypeName(Wmi.Int(o, "SMBIOSMemoryType"), Wmi.Int(o, "MemoryType")),
                 Manufacturer = Wmi.Str(o, "Manufacturer"),
                 PartNumber = Wmi.Str(o, "PartNumber"),

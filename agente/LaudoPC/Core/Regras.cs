@@ -173,7 +173,11 @@ public static class Regras
 
     // ---------- Memória RAM ----------
 
-    public static Check Memoria(MemoriaBruta m, string os)
+    // Abaixo desta eficiência (cópia × 2 / teórico) a velocidade medida vira "Atenção". Conservador de propósito:
+    // calibrar com os números do registro.txt ("eficiência=") dos testes em computadores reais.
+    public const double LowMemoryEfficiency = 0.25;
+
+    public static Check Memoria(MemoriaBruta m, string os, string kind = null)
     {
         var check = new Check("memoria", "Memória RAM");
         long installedMb = m.Modules.Sum(x => x.CapacityBytes) / (1024 * 1024);
@@ -199,12 +203,31 @@ public static class Regras
             n++;
             var parts = new[]
             {
-                Fmt.Ram(mod.CapacityBytes / (1024 * 1024)), mod.Type, mod.SpeedMhz > 0 ? mod.SpeedMhz + " MHz" : null,
+                Fmt.Ram(mod.CapacityBytes / (1024 * 1024)), mod.Type,
+                mod.SpeedMhz > 0 ? mod.SpeedMhz + " MHz" + (mod.ConfiguredMhz > 0 && mod.RatedMhz > mod.ConfiguredMhz * 1.1 ? $" (suporta {mod.RatedMhz})" : "") : null,
                 Fmt.Clean(mod.Manufacturer), Fmt.Clean(mod.PartNumber),
             };
             check.Add(string.IsNullOrEmpty(mod.Slot) ? $"Pente {n}" : $"Pente {n} ({mod.Slot})",
                 string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p))));
         }
+
+        // Velocidade: em uso x máxima dos pentes, pentes misturados e a medição real.
+        int? running = MemoriaVelocidade.RunningMhz(m);
+        int? rated = m.Modules.Where(x => x.RatedMhz > 0).Select(x => x.RatedMhz).DefaultIfEmpty(null).Min();
+        if (running.HasValue)
+            check.Add("Velocidade em uso", running + " MHz" + (rated > running * 1.1 ? $" (os pentes suportam {rated} MHz)" : ""));
+        else if (rated.HasValue)
+            check.Add("Velocidade dos pentes", rated + " MHz (esta versão do Windows não informa a velocidade em uso)");
+        bool slow = running.HasValue && rated.HasValue && running < rated * 0.9;
+        bool mixed = used > 1 && (m.Modules.Select(x => x.RatedMhz).Distinct().Count() > 1
+                                  || m.Modules.Select(x => x.CapacityBytes).Distinct().Count() > 1);
+        if (mixed) check.Add("Pentes iguais", "Não: capacidades ou velocidades diferentes");
+        var bw = m.Bandwidth;
+        if (bw != null)
+            check.Add("Velocidade medida", bw.Error == null
+                ? (bw.CopyMBps / 1000).ToString("0.0", Fmt.Br) + " GB/s (cópia de dados na memória)"
+                : "Não medida: " + bw.Error);
+        bool lowBandwidth = MemoriaVelocidade.Efficiency(m) < LowMemoryEfficiency;
 
         bool modern = os == null || os.Contains("Windows 1") || os.Contains("Windows 8");
         long wantMb = modern ? 8192 : 4096;
@@ -212,12 +235,13 @@ public static class Regras
         string osName = os == null ? "o Windows" : os.Contains("Windows 11") ? "o Windows 11" : os.Contains("Windows 10") ? "o Windows 10" : "este Windows";
         bool freeSlot = m.Slots.HasValue && m.Slots > used && used > 0;
 
-        // Margem de 5% porque parte da memória pode estar reservada para o vídeo.
+        // Quantidade. Margem de 5% porque parte da memória pode estar reservada para o vídeo.
+        string summary, rec = null;
         if (totalMb < wantMb * 0.95)
         {
             check.Status = CheckStatus.ATENCAO;
-            check.Summary = $"{Fmt.Ram(totalMb)} de memória é pouco para {osName}; o computador fica lento com navegador e vários programas abertos.";
-            check.Recommendation = freeSlot
+            summary = $"{Fmt.Ram(totalMb)} de memória é pouco para {osName}; o computador fica lento com navegador e vários programas abertos.";
+            rec = freeSlot
                 ? $"Adicionar um pente de memória (há encaixe livre) para chegar a {Fmt.Ram(wantMb)} ou mais."
                 : $"Aumentar a memória para {Fmt.Ram(wantMb)} ou mais.";
             check.Sugerir(Orcamento.Memoria, Recomendado);
@@ -225,13 +249,33 @@ public static class Regras
         else
         {
             check.Status = CheckStatus.OK;
-            check.Summary = $"{Fmt.Ram(totalMb)} de memória, adequado para {osName}.";
-            if (used == 1 && freeSlot && gb < 32)
-            {
-                check.Recommendation = "Há um encaixe livre: um segundo pente igual faz a memória trabalhar em dupla (dual channel) e melhora o desempenho.";
-                check.Sugerir(Orcamento.Memoria, Opcional);
-            }
+            summary = $"{Fmt.Ram(totalMb)} de memória, adequado para {osName}.";
         }
+
+        // Velocidade. Em notebook, rodar abaixo da máxima do pente quase sempre é limite do processador
+        // (e não há BIOS para ajustar): fica só no detalhe "Velocidade em uso".
+        if (slow && kind != "NOTEBOOK")
+        {
+            check.Status = CheckStatus.ATENCAO;
+            summary += $" A memória está rodando a {running} MHz, abaixo dos {rated} MHz que os pentes suportam.";
+            rec ??= "Ativar o perfil XMP/DOCP na BIOS para a memória rodar na velocidade dos pentes, se o processador e a placa-mãe suportarem. Se não suportarem, é limite do processador, não defeito.";
+        }
+        if (lowBandwidth)
+        {
+            check.Status = CheckStatus.ATENCAO;
+            summary += " No teste de velocidade, a memória ficou bem abaixo do esperado para este tipo de pente.";
+            rec ??= "Conferir se os pentes estão nos encaixes certos para trabalhar em dupla (dual channel) e a configuração da memória na BIOS.";
+        }
+        if (rec == null && used == 1 && freeSlot && gb < 32)
+        {
+            rec = "Há um encaixe livre: um segundo pente igual faz a memória trabalhar em dupla (dual channel) e melhora o desempenho.";
+            check.Sugerir(Orcamento.Memoria, Opcional);
+        }
+        if (rec == null && mixed)
+            rec = "Os pentes são diferentes entre si: o conjunto trabalha no ritmo do mais lento. Num aumento de memória, prefira pentes iguais.";
+
+        check.Summary = summary;
+        check.Recommendation = rec;
         return check;
     }
 

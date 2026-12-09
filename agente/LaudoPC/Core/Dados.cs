@@ -59,15 +59,28 @@ public sealed class VolumeBruto
 public sealed class PenteBruto
 {
     public long CapacityBytes;
-    public int? SpeedMhz;
+    public int? SpeedMhz;      // para mostrar: a em uso, ou a máxima quando o Windows não informa a em uso
+    public int? RatedMhz;      // máxima que o pente suporta (Win32_PhysicalMemory.Speed)
+    public int? ConfiguredMhz; // em uso agora (ConfiguredClockSpeed, só Windows 10+)
     public string Type;        // DDR3, DDR4...
     public string Manufacturer;
     public string PartNumber;
     public string Slot;
 }
 
+// Medição da velocidade da memória (cópia de blocos grandes em várias threads).
+public sealed class VelocidadeMemoria
+{
+    public double CopyMBps;    // megabytes copiados por segundo (cada byte copiado = 1 leitura + 1 escrita)
+    public int Threads;
+    public int BlockMb;        // memória usada no teste (origem + destino, todas as threads)
+    public double Seconds;
+    public string Error;       // não mediu (pouca memória livre, falta de memória, cancelado)
+}
+
 public sealed class MemoriaBruta
 {
+    public VelocidadeMemoria Bandwidth; // null = não medida
     public List<PenteBruto> Modules = new();
     public int? Slots;
     public long? VisibleMb;    // o que o Windows enxerga (pode ser menos que o instalado)
