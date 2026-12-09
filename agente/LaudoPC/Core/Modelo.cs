@@ -31,9 +31,9 @@ public sealed class Check
 
     public Check(string id, string title) { Id = id; Title = title; }
 
-    public Check Sugerir(string code, BudgetPriority priority)
+    public Check Sugerir(string code, BudgetPriority priority, string reason = null)
     {
-        Sugestoes.Add(new Sugestao(code, priority));
+        Sugestoes.Add(new Sugestao(code, priority, reason));
         return this;
     }
 

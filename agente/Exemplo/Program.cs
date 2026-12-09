@@ -85,6 +85,10 @@ if (args.Length >= 1 && args[0] == "--memoria")
     Check(noBw.Details.Any(d => d.Value.StartsWith("Não medida")) && noBw.Status == CheckStatus.OK, "sem medição: avisa no detalhe, sem alarme");
     var little = Regras.Memoria(M(good, P(4, 3200, 2133)), win11, "DESKTOP");
     Check(little.Status == CheckStatus.ATENCAO && little.Recommendation.Contains("pente"), "pouca memória continua sendo a recomendação principal");
+    // Caso real (OS 2, 08/12): 1 pente de 16 GB com encaixe livre → orçamento explica o dual channel.
+    var single = Regras.Memoria(M(good, P(16, 3200, 3200)), win11, "DESKTOP");
+    var singleItem = Orcamento.Sugerir(new[] { single }, null).FirstOrDefault();
+    Check(singleItem != null && singleItem.Reason.Contains("dual channel"), "orçamento do segundo pente explica o dual channel");
     return;
 }
 

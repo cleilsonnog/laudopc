@@ -269,7 +269,8 @@ public static class Regras
         if (rec == null && used == 1 && freeSlot && gb < 32)
         {
             rec = "Há um encaixe livre: um segundo pente igual faz a memória trabalhar em dupla (dual channel) e melhora o desempenho.";
-            check.Sugerir(Orcamento.Memoria, Opcional);
+            check.Sugerir(Orcamento.Memoria, Opcional,
+                "Só um pente de memória instalado: com dois pentes iguais a memória trabalha em dupla (dual channel) e fica mais rápida.");
         }
         if (rec == null && mixed)
             rec = "Os pentes são diferentes entre si: o conjunto trabalha no ritmo do mais lento. Num aumento de memória, prefira pentes iguais.";
